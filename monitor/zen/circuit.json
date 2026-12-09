@@ -1,0 +1,741 @@
+{
+  "comps": [
+    {
+      "id": 30,
+      "type": "resistor",
+      "x": 300,
+      "y": 370,
+      "rot": 0,
+      "sz": 0.4,
+      "props": {
+        "R": 4700,
+        "W": 0.25,
+        "zord": "back",
+        "pressed": false
+      }
+    },
+    {
+      "id": 31,
+      "type": "joint",
+      "x": 248,
+      "y": 379,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "k": "splice",
+        "pressed": false
+      }
+    },
+    {
+      "id": 35,
+      "type": "joint",
+      "x": 331,
+      "y": 386,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "k": "splice",
+        "pressed": false
+      }
+    },
+    {
+      "id": 40,
+      "type": "l298n",
+      "x": 230,
+      "y": 60,
+      "rot": 0,
+      "sz": 0.4,
+      "props": {
+        "jA": true,
+        "jB": true,
+        "reg": true,
+        "pressed": false
+      }
+    },
+    {
+      "id": 22,
+      "type": "ds18b20",
+      "x": 120,
+      "y": 180,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "T": 28,
+        "pressed": false
+      }
+    },
+    {
+      "id": 17,
+      "type": "mpu6050",
+      "x": 630,
+      "y": 310,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "roll": 0,
+        "pitch": 0,
+        "ad0": false,
+        "vib": 0,
+        "sea": "calm",
+        "pressed": false
+      }
+    },
+    {
+      "id": 47,
+      "type": "motor",
+      "x": 340,
+      "y": -40,
+      "rot": 0,
+      "sz": 1.25,
+      "props": {
+        "pressed": false
+      }
+    },
+    {
+      "id": 10,
+      "type": "ina219",
+      "x": 560,
+      "y": -20,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "a": 0,
+        "pressed": false
+      }
+    },
+    {
+      "id": 53,
+      "type": "adapter",
+      "x": 420,
+      "y": -80,
+      "rot": 0,
+      "sz": 0.4,
+      "props": {
+        "V": 12,
+        "A": 1,
+        "kind": "smps",
+        "tip": "barrel",
+        "on": true,
+        "pressed": false
+      }
+    },
+    {
+      "id": 56,
+      "type": "joint",
+      "x": 480.05648541536095,
+      "y": -82.29984347409145,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "k": "strip",
+        "pressed": false
+      }
+    },
+    {
+      "id": 59,
+      "type": "joint",
+      "x": 492,
+      "y": -85,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "k": "splice",
+        "pressed": false
+      }
+    },
+    {
+      "id": 9,
+      "type": "esp32",
+      "x": 330,
+      "y": 190,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "code": "\n#define ENA 33\n#define IN1 25\n#define IN2 26\n\nvoid setup() {\n  Serial.begin(115200);\n\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n\n  digitalWrite(ENA, LOW);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n}\n\nvoid loop() {\n  digitalWrite(ENA, HIGH);\n  Serial.println(\"Motor is running\");\n  delay(5000);\n\n  digitalWrite(ENA, LOW);\n  Serial.println(\"Motor stopped\");\n  delay(5000);\n}\n",
+        "ledCut": false,
+        "pressed": false,
+        "fw": "\n#define ENA 33\n#define IN1 25\n#define IN2 26\n\nvoid setup() {\n  Serial.begin(115200);\n\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n\n  digitalWrite(ENA, LOW);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n}\n\nvoid loop() {\n  digitalWrite(ENA, HIGH);\n  Serial.println(\"Motor is running\");\n  delay(5000);\n\n  digitalWrite(ENA, LOW);\n  Serial.println(\"Motor stopped\");\n  delay(5000);\n}\n",
+        "nvs": {}
+      }
+    },
+    {
+      "id": 63,
+      "type": "usbchg",
+      "x": 330,
+      "y": 422.5,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "kind": "sdp",
+        "on": true,
+        "lbl": "PC (laptop USB)",
+        "pressed": false
+      }
+    }
+  ],
+  "wires": [
+    {
+      "a": {
+        "c": 9,
+        "t": 29
+      },
+      "b": {
+        "c": 10,
+        "t": 2
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 400,
+          "y": 260
+        },
+        {
+          "x": 400,
+          "y": 140
+        },
+        {
+          "x": 410,
+          "y": 140
+        },
+        {
+          "x": 410,
+          "y": 140
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 10,
+        "t": 3
+      },
+      "b": {
+        "c": 9,
+        "t": 28
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 420,
+          "y": 150
+        },
+        {
+          "x": 420,
+          "y": 250
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 10,
+        "t": 5
+      },
+      "b": {
+        "c": 9,
+        "t": 19
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 520,
+          "y": 0
+        },
+        {
+          "x": 520,
+          "y": 230
+        },
+        {
+          "x": 410,
+          "y": 230
+        },
+        {
+          "x": 410,
+          "y": 160
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 10,
+        "t": 4
+      },
+      "b": {
+        "c": 9,
+        "t": 16
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 440,
+          "y": 120
+        },
+        {
+          "x": 440,
+          "y": 120
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 9,
+        "t": 29
+      },
+      "b": {
+        "c": 17,
+        "t": 0
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 490,
+          "y": 260
+        },
+        {
+          "x": 490,
+          "y": 320
+        },
+        {
+          "x": 490,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 17,
+        "t": 1
+      },
+      "b": {
+        "c": 9,
+        "t": 28
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 570,
+          "y": 350
+        },
+        {
+          "x": 370,
+          "y": 350
+        },
+        {
+          "x": 370,
+          "y": 350
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 17,
+        "t": 3
+      },
+      "b": {
+        "c": 9,
+        "t": 19
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 720,
+          "y": 310
+        },
+        {
+          "x": 720,
+          "y": 310
+        },
+        {
+          "x": 720,
+          "y": 40
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 17,
+        "t": 2
+      },
+      "b": {
+        "c": 9,
+        "t": 16
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 600,
+          "y": 280
+        },
+        {
+          "x": 700,
+          "y": 110
+        },
+        {
+          "x": 700,
+          "y": 110
+        },
+        {
+          "x": 450,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 22,
+        "t": 2
+      },
+      "b": {
+        "c": 31,
+        "t": 0
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 210,
+          "y": 350
+        },
+        {
+          "x": 210,
+          "y": 350
+        },
+        {
+          "x": 210,
+          "y": 350
+        },
+        {
+          "x": 210,
+          "y": 350
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 31,
+        "t": 0
+      },
+      "b": {
+        "c": 9,
+        "t": 29
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 250,
+          "y": 380
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 30,
+        "t": 0
+      },
+      "b": {
+        "c": 31,
+        "t": 0
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 22,
+        "t": 1
+      },
+      "b": {
+        "c": 35,
+        "t": 0
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 170,
+          "y": 390
+        },
+        {
+          "x": 330,
+          "y": 390
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 35,
+        "t": 0
+      },
+      "b": {
+        "c": 9,
+        "t": 25
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 30,
+        "t": 1
+      },
+      "b": {
+        "c": 35,
+        "t": 0
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 22,
+        "t": 0
+      },
+      "b": {
+        "c": 9,
+        "t": 13
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 170,
+          "y": 290
+        },
+        {
+          "x": 240,
+          "y": 300
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 7
+      },
+      "b": {
+        "c": 9,
+        "t": 6
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 190,
+          "y": 110
+        },
+        {
+          "x": 190,
+          "y": 110
+        },
+        {
+          "x": 250,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 8
+      },
+      "b": {
+        "c": 9,
+        "t": 7
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 220,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 9
+      },
+      "b": {
+        "c": 9,
+        "t": 8
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 170,
+          "y": 150
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 5
+      },
+      "b": {
+        "c": 9,
+        "t": 13
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 47,
+        "t": 0
+      },
+      "b": {
+        "c": 40,
+        "t": 0
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 200,
+          "y": 0
+        },
+        {
+          "x": 150,
+          "y": 30
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 1
+      },
+      "b": {
+        "c": 47,
+        "t": 1
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 160,
+          "y": 60
+        },
+        {
+          "x": 220,
+          "y": -10
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 4
+      },
+      "b": {
+        "c": 10,
+        "t": 1
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 830,
+          "y": -10
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 10,
+        "t": 0
+      },
+      "b": {
+        "c": 59,
+        "t": 0
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22",
+      "pts": [
+        {
+          "x": 630,
+          "y": -120
+        }
+      ]
+    },
+    {
+      "a": {
+        "c": 59,
+        "t": 0
+      },
+      "b": {
+        "c": 56,
+        "t": 0
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 40,
+        "t": 5
+      },
+      "b": {
+        "c": 59,
+        "t": 0
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 63,
+        "t": 0
+      },
+      "b": {
+        "c": 9,
+        "t": 30
+      },
+      "color": "black",
+      "kind": "usb",
+      "gauge": "22",
+      "len": 1,
+      "cable": "A-microB",
+      "awg": "24",
+      "data": true,
+      "flip": false
+    }
+  ],
+  "nid": 65,
+  "lesson": null
+}
