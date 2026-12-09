@@ -1,4 +1,4 @@
-﻿import math
+import math
 import random
 import statistics
 from datetime import datetime, timezone
@@ -12,6 +12,11 @@ WEIGHTS = {
     "current_ma": 0.2,
     "voltage_v": 0.1,
 }
+AC_WEIGHTS = {
+    "current_ma": 0.4,
+    "power_w": 0.4,
+    "voltage_v": 0.2,
+}
 FLOORS = {
     "vibration_rms": 0.025,
     "temperature_c": 1.4,
@@ -19,12 +24,49 @@ FLOORS = {
     "voltage_v": 0.13,
     "power_w": 0.22,
 }
+AC_FLOORS = {
+    "voltage_v": 2.5,
+    "current_ma": 25.0,
+    "power_w": 5.0,
+    "temperature_c": 1.4,
+    "vibration_rms": 0.025,
+}
 NOMINAL = {
     "vibration_rms": 0.24,
     "temperature_c": 33,
     "current_ma": 285,
     "voltage_v": 12,
     "power_w": 3.42,
+}
+MACHINE_CATALOG = {
+    "M-001": {
+        "id": "M-001",
+        "name": "DC Geared Motor",
+        "device_id": "ESP32-001",
+        "spec": "12 V DC · Motor test bench",
+        "kind": "dc_motor",
+    },
+    "M-002": {
+        "id": "M-002",
+        "name": 'AC Load 1 · LED TV 43"',
+        "device_id": "ZEN-AC-65",
+        "spec": "230 V 50 Hz · 100 W · Utility Grid",
+        "kind": "ac_load",
+    },
+    "M-003": {
+        "id": "M-003",
+        "name": 'AC Load 2 · LED TV 43"',
+        "device_id": "ZEN-AC-68",
+        "spec": "230 V 50 Hz · 100 W · Utility Grid",
+        "kind": "ac_load",
+    },
+    "M-004": {
+        "id": "M-004",
+        "name": 'AC Load 3 · LED TV 43"',
+        "device_id": "ZEN-AC-69",
+        "spec": "230 V 50 Hz · 100 W · Utility Grid",
+        "kind": "ac_load",
+    },
 }
 SCENARIOS = [
     "Normal operation",
@@ -42,12 +84,20 @@ SENSORS = {
     "ina219": ["voltage_v", "current_ma", "power_w"],
     "ds18b20": ["temperature_c"],
     "mpu6050": ["vibration_rms", "acceleration_x", "acceleration_y", "acceleration_z"],
+    "ac_meter": ["voltage_v", "current_ma", "power_w"],
 }
+DC_SENSORS = ("ina219", "ds18b20", "mpu6050")
+
+
+def machine_profile(sensor_status: dict[str, bool] | None):
+    if sensor_status and "ac_meter" in sensor_status:
+        return AC_WEIGHTS, AC_FLOORS, tuple(AC_WEIGHTS)
+    return WEIGHTS, FLOORS, tuple(WEIGHTS)
 
 
 class Packet(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False, extra="forbid")
-    machine_id: Literal["M-001"]
+    machine_id: str = Field(pattern=r"^M-\d{3}$")
     device_id: Literal["ESP32-001"]
     sequence_id: int = Field(ge=0)
     timestamp: datetime | None = None
@@ -76,8 +126,9 @@ class Packet(BaseModel):
     @field_validator("sensor_status")
     @classmethod
     def sensor_keys(cls, v):
-        if set(v) != set(SENSORS):
-            raise ValueError("Supply the status of all three sensors")
+        keys = set(v)
+        if keys != set(DC_SENSORS) and keys != {"ac_meter"}:
+            raise ValueError("Supply valid sensor status flags")
         return v
 
 
@@ -105,7 +156,7 @@ def simulate(seq, t, scenario, elapsed):
         acceleration_y=0.08,
         acceleration_z=9.81,
         sensor_status={
-            k: k != "ds18b20" or scenario != "Sensor disconnection" for k in SENSORS
+            k: k != "ds18b20" or scenario != "Sensor disconnection" for k in DC_SENSORS
         },
     )
 
@@ -117,15 +168,19 @@ def baseline(rows):
             "sd": statistics.pstdev(r[k] for r in rows),
         }
         for k in NOMINAL
+        if rows and all(r.get(k) is not None for r in rows)
     }
 
 
 def analyze(packet, base, previous, t, model=None, policy=None):
     policy = policy or {}
-    weights = policy.get("weights", WEIGHTS)
     r = packet.model_dump(exclude={"timestamp"})
+    default_weights, floors, ml_features = machine_profile(r["sensor_status"])
+    weights = policy.get("weights", default_weights)
+    if set(weights) != set(default_weights):
+        weights = default_weights
     for sensor, keys in SENSORS.items():
-        if not r["sensor_status"][sensor]:
+        if sensor in r["sensor_status"] and not r["sensor_status"][sensor]:
             r.update(dict.fromkeys(keys))
     if r["temperature_c"] in (-127, 85):
         r["temperature_c"] = None
@@ -149,9 +204,9 @@ def analyze(packet, base, previous, t, model=None, policy=None):
         ml="Untrained",
     )
     for k, ref in base.items():
-        if r[k] is None:
+        if r.get(k) is None:
             continue
-        z = abs(r[k] - ref["mean"]) / max(ref["sd"], FLOORS[k])
+        z = abs(r[k] - ref["mean"]) / max(ref["sd"], floors[k])
         r["components"][k] = round(max(0, 100 - z * 8))
         if z >= policy.get("warning", 3):
             r["violations"].append(
@@ -164,12 +219,12 @@ def analyze(packet, base, previous, t, model=None, policy=None):
             )
     if all(k in r["components"] for k in weights):
         r["health"] = round(sum(r["components"][k] * w for k, w in weights.items()))
-    if "power_w" in r["components"] and base["power_w"]["mean"] > 0:
+    if "power_w" in r["components"] and base.get("power_w", {}).get("mean", 0) > 0:
         r["performance"] = round(
             max(0, 100 - 100 * abs(r["power_w"] / base["power_w"]["mean"] - 1))
         )
-    if model is not None and all(r[k] is not None for k in WEIGHTS):
-        unusual = model.predict([[r[k] for k in WEIGHTS]])[0] == -1
+    if model is not None and all(r.get(k) is not None for k in ml_features):
+        unusual = model.predict([[r[k] for k in ml_features]])[0] == -1
         r["ml"] = "Anomaly" if unusual else "Typical"
     levels = [v["level"] for v in r["violations"]]
     h = r["health"]

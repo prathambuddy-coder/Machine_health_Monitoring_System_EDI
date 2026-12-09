@@ -1,4 +1,4 @@
-﻿@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/utilities.css" layer(utilities);
 :root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
@@ -828,4 +828,69 @@ hr {
 }
 .score-detail {
   text-align: center;
+}
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.toolbar .period {
+  max-width: 100%;
+}
+.toolbar .period select {
+  max-width: 220px;
+}
+.fleet {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.fleet-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--card);
+  text-align: left;
+  min-width: 0;
+}
+.fleet-card.active {
+  border-color: var(--accent);
+  background: var(--sub);
+}
+.fleet-top {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font: 600 11px monospace;
+  color: var(--muted);
+}
+.fleet-top i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #999;
+}
+.fleet-top i.on {
+  background: #509d6f;
+}
+.fleet-card b {
+  font-size: 13px;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+@media (max-width: 900px) {
+  .fleet {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-export function PolicyForm({ mode }: { mode: string }) {
+export function PolicyForm({ mode, machineId }: { mode: string; machineId: string }) {
   const [message, setMessage] = useState("");
-  const url = "/api/settings?mode=" + mode;
+  const url = "/api/settings?mode=" + mode + "&machine_id=" + machineId;
   const query = useQuery({
-    queryKey: ["policy", mode],
+    queryKey: ["policy", mode, machineId],
     queryFn: async () => {
       const r = await fetch(url);
       if (!r.ok) throw Error();
@@ -22,7 +22,7 @@ export function PolicyForm({ mode }: { mode: string }) {
         healthy baseline.
       </p>
       <form
-        key={mode}
+        key={mode + "-" + machineId}
         onSubmit={async (e) => {
           e.preventDefault();
           const fields = new FormData(e.currentTarget);
@@ -78,12 +78,12 @@ export function PolicyForm({ mode }: { mode: string }) {
   );
 }
 
-export function Evaluation({ mode }: { mode: string }) {
+export function Evaluation({ mode, machineId }: { mode: string; machineId: string }) {
   const q = useQuery({
-    queryKey: ["evaluation", mode],
+    queryKey: ["evaluation", mode, machineId],
     enabled: false,
     queryFn: async () => {
-      const r = await fetch("/api/ml/evaluation?mode=" + mode);
+      const r = await fetch("/api/ml/evaluation?mode=" + mode + "&machine_id=" + machineId);
       if (!r.ok) throw Error();
       return r.json();
     },

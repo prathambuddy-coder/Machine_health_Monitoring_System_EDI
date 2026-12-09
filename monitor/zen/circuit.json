@@ -11,7 +11,12 @@
         "R": 4700,
         "W": 0.25,
         "zord": "back",
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 300,
+          "y": 380,
+          "r": 0
+        }
       }
     },
     {
@@ -23,7 +28,12 @@
       "sz": 1,
       "props": {
         "k": "splice",
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 240,
+          "y": 380,
+          "r": 0
+        }
       }
     },
     {
@@ -35,21 +45,12 @@
       "sz": 1,
       "props": {
         "k": "splice",
-        "pressed": false
-      }
-    },
-    {
-      "id": 40,
-      "type": "l298n",
-      "x": 230,
-      "y": 60,
-      "rot": 0,
-      "sz": 0.4,
-      "props": {
-        "jA": true,
-        "jB": true,
-        "reg": true,
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 340,
+          "y": 380,
+          "r": 0
+        }
       }
     },
     {
@@ -61,7 +62,12 @@
       "sz": 1,
       "props": {
         "T": 28,
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 120,
+          "y": 180,
+          "r": 0
+        }
       }
     },
     {
@@ -77,46 +83,12 @@
         "ad0": false,
         "vib": 0,
         "sea": "calm",
-        "pressed": false
-      }
-    },
-    {
-      "id": 47,
-      "type": "motor",
-      "x": 340,
-      "y": -40,
-      "rot": 0,
-      "sz": 1.25,
-      "props": {
-        "pressed": false
-      }
-    },
-    {
-      "id": 10,
-      "type": "ina219",
-      "x": 560,
-      "y": -20,
-      "rot": 0,
-      "sz": 1,
-      "props": {
-        "a": 0,
-        "pressed": false
-      }
-    },
-    {
-      "id": 53,
-      "type": "adapter",
-      "x": 420,
-      "y": -80,
-      "rot": 0,
-      "sz": 0.4,
-      "props": {
-        "V": 12,
-        "A": 1,
-        "kind": "smps",
-        "tip": "barrel",
-        "on": true,
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 640,
+          "y": 320,
+          "r": 0
+        }
       }
     },
     {
@@ -128,7 +100,12 @@
       "sz": 1,
       "props": {
         "k": "strip",
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 480,
+          "y": -80,
+          "r": 0
+        }
       }
     },
     {
@@ -140,22 +117,12 @@
       "sz": 1,
       "props": {
         "k": "splice",
-        "pressed": false
-      }
-    },
-    {
-      "id": 9,
-      "type": "esp32",
-      "x": 330,
-      "y": 190,
-      "rot": 0,
-      "sz": 1,
-      "props": {
-        "code": "\n#define ENA 33\n#define IN1 25\n#define IN2 26\n\nvoid setup() {\n  Serial.begin(115200);\n\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n\n  digitalWrite(ENA, LOW);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n}\n\nvoid loop() {\n  digitalWrite(ENA, HIGH);\n  Serial.println(\"Motor is running\");\n  delay(5000);\n\n  digitalWrite(ENA, LOW);\n  Serial.println(\"Motor stopped\");\n  delay(5000);\n}\n",
-        "ledCut": false,
         "pressed": false,
-        "fw": "\n#define ENA 33\n#define IN1 25\n#define IN2 26\n\nvoid setup() {\n  Serial.begin(115200);\n\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n\n  digitalWrite(ENA, LOW);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n}\n\nvoid loop() {\n  digitalWrite(ENA, HIGH);\n  Serial.println(\"Motor is running\");\n  delay(5000);\n\n  digitalWrite(ENA, LOW);\n  Serial.println(\"Motor stopped\");\n  delay(5000);\n}\n",
-        "nvs": {}
+        "sch": {
+          "x": 500,
+          "y": -80,
+          "r": 0
+        }
       }
     },
     {
@@ -169,7 +136,178 @@
         "kind": "sdp",
         "on": true,
         "lbl": "PC (laptop USB)",
-        "pressed": false
+        "pressed": false,
+        "sch": {
+          "x": 340,
+          "y": 420,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 65,
+      "type": "appl",
+      "x": 430,
+      "y": 460,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "kind": "tv",
+        "on": true,
+        "pressed": false,
+        "sch": {
+          "x": 440,
+          "y": 460,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 68,
+      "type": "appl",
+      "x": 580,
+      "y": 460,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "kind": "tv",
+        "on": true,
+        "pressed": false,
+        "sch": {
+          "x": 580,
+          "y": 460,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 69,
+      "type": "appl",
+      "x": 740,
+      "y": 450,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "kind": "tv",
+        "on": true,
+        "pressed": false,
+        "sch": {
+          "x": 740,
+          "y": 460,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 70,
+      "type": "grid",
+      "x": 920,
+      "y": 450,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "V": 230,
+        "f": 50,
+        "on": true,
+        "pressed": false,
+        "sch": {
+          "x": 920,
+          "y": 460,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 53,
+      "type": "adapter",
+      "x": 420,
+      "y": -80,
+      "rot": 0,
+      "sz": 0.4,
+      "props": {
+        "V": 12,
+        "A": 1,
+        "kind": "smps",
+        "tip": "cut",
+        "on": true,
+        "pressed": false,
+        "sch": {
+          "x": 420,
+          "y": -80,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "ina219",
+      "x": 560,
+      "y": -20,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "a": 0,
+        "pressed": false,
+        "sch": {
+          "x": 560,
+          "y": -20,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 47,
+      "type": "motor",
+      "x": 340,
+      "y": -40,
+      "rot": 0,
+      "sz": 1.25,
+      "props": {
+        "pressed": false,
+        "sch": {
+          "x": 340,
+          "y": -40,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 40,
+      "type": "l298n",
+      "x": 230,
+      "y": 60,
+      "rot": 0,
+      "sz": 0.4,
+      "props": {
+        "jA": true,
+        "jB": true,
+        "reg": true,
+        "pressed": false,
+        "sch": {
+          "x": 240,
+          "y": 60,
+          "r": 0
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "esp32",
+      "x": 330,
+      "y": 190,
+      "rot": 0,
+      "sz": 1,
+      "props": {
+        "code": "#include <Wire.h>\n\n#define ENA 33\n#define IN1 25\n#define IN2 26\n#define DS_PIN 4\n\nvoid owWriteBit(uint8_t bit) {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(bit ? 6 : 60);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(bit ? 64 : 10);\n}\n\nvoid owWriteByte(uint8_t data) {\n  for (int i = 0; i < 8; i++) {\n    owWriteBit(data & 1);\n    data >>= 1;\n  }\n}\n\nuint8_t owReadBit() {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(6);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(9);\n  uint8_t r = digitalRead(DS_PIN);\n  delayMicroseconds(55);\n  return r;\n}\n\nuint8_t owReadByte() {\n  uint8_t r = 0;\n  for (int i = 0; i < 8; i++) {\n    if (owReadBit()) r |= (1 << i);\n  }\n  return r;\n}\n\nbool owReset() {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(480);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(70);\n  bool present = (digitalRead(DS_PIN) == LOW);\n  delayMicroseconds(410);\n  return present;\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  digitalWrite(ENA, HIGH);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n\n  Wire.begin(21, 22);\n  Wire.beginTransmission(0x40);\n  Wire.write(0x05);\n  Wire.write(0x10);\n  Wire.write(0x00);\n  Wire.endTransmission();\n}\n\nvoid loop() {\n  Wire.beginTransmission(0x40);\n  Wire.write(0x02);\n  Wire.endTransmission();\n  Wire.requestFrom(0x40, 2);\n  if (Wire.available() >= 2) {\n    uint16_t raw = (Wire.read() << 8) | Wire.read();\n    float busV = (raw >> 3) * 0.004;\n    Serial.print(\"INA219 V: \");\n    Serial.println(busV);\n  }\n\n  if (owReset()) {\n    owWriteByte(0xCC);\n    owWriteByte(0x44);\n    delay(750);\n    owReset();\n    owWriteByte(0xCC);\n    owWriteByte(0xBE);\n    uint8_t lsb = owReadByte();\n    uint8_t msb = owReadByte();\n    int16_t rawT = (msb << 8) | lsb;\n    Serial.print(\"DS18B20 C: \");\n    Serial.println(rawT / 16.0);\n  } else {\n    delay(500);\n  }\n}",
+        "ledCut": false,
+        "pressed": false,
+        "fw": "#include <Wire.h>\n\n#define ENA 33\n#define IN1 25\n#define IN2 26\n#define DS_PIN 4\n\nvoid owWriteBit(uint8_t bit) {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(bit ? 6 : 60);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(bit ? 64 : 10);\n}\n\nvoid owWriteByte(uint8_t data) {\n  for (int i = 0; i < 8; i++) {\n    owWriteBit(data & 1);\n    data >>= 1;\n  }\n}\n\nuint8_t owReadBit() {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(6);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(9);\n  uint8_t r = digitalRead(DS_PIN);\n  delayMicroseconds(55);\n  return r;\n}\n\nuint8_t owReadByte() {\n  uint8_t r = 0;\n  for (int i = 0; i < 8; i++) {\n    if (owReadBit()) r |= (1 << i);\n  }\n  return r;\n}\n\nbool owReset() {\n  pinMode(DS_PIN, OUTPUT);\n  digitalWrite(DS_PIN, LOW);\n  delayMicroseconds(480);\n  pinMode(DS_PIN, INPUT);\n  delayMicroseconds(70);\n  bool present = (digitalRead(DS_PIN) == LOW);\n  delayMicroseconds(410);\n  return present;\n}\n\nvoid setup() {\n  Serial.begin(115200);\n  pinMode(ENA, OUTPUT);\n  pinMode(IN1, OUTPUT);\n  pinMode(IN2, OUTPUT);\n  digitalWrite(ENA, HIGH);\n  digitalWrite(IN1, HIGH);\n  digitalWrite(IN2, LOW);\n\n  Wire.begin(21, 22);\n  Wire.beginTransmission(0x40);\n  Wire.write(0x05);\n  Wire.write(0x10);\n  Wire.write(0x00);\n  Wire.endTransmission();\n}\n\nvoid loop() {\n  Wire.beginTransmission(0x40);\n  Wire.write(0x02);\n  Wire.endTransmission();\n  Wire.requestFrom(0x40, 2);\n  if (Wire.available() >= 2) {\n    uint16_t raw = (Wire.read() << 8) | Wire.read();\n    float busV = (raw >> 3) * 0.004;\n    Serial.print(\"INA219 V: \");\n    Serial.println(busV);\n  }\n\n  if (owReset()) {\n    owWriteByte(0xCC);\n    owWriteByte(0x44);\n    delay(750);\n    owReset();\n    owWriteByte(0xCC);\n    owWriteByte(0xBE);\n    uint8_t lsb = owReadByte();\n    uint8_t msb = owReadByte();\n    int16_t rawT = (msb << 8) | lsb;\n    Serial.print(\"DS18B20 C: \");\n    Serial.println(rawT / 16.0);\n  } else {\n    delay(500);\n  }\n}",
+        "nvs": {},
+        "sch": {
+          "x": 340,
+          "y": 200,
+          "r": 0
+        }
       }
     }
   ],
@@ -185,7 +323,7 @@
       },
       "color": "red",
       "kind": "wire",
-      "gauge": "22",
+      "gauge": "12",
       "pts": [
         {
           "x": 400,
@@ -605,7 +743,7 @@
       },
       "color": "black",
       "kind": "wire",
-      "gauge": "22"
+      "gauge": "12"
     },
     {
       "a": {
@@ -700,22 +838,9 @@
         "c": 56,
         "t": 0
       },
-      "color": "red",
-      "kind": "wire",
-      "gauge": "22"
-    },
-    {
-      "a": {
-        "c": 40,
-        "t": 5
-      },
-      "b": {
-        "c": 59,
-        "t": 0
-      },
       "color": "black",
       "kind": "wire",
-      "gauge": "22"
+      "gauge": "12"
     },
     {
       "a": {
@@ -734,8 +859,151 @@
       "awg": "24",
       "data": true,
       "flip": false
+    },
+    {
+      "a": {
+        "c": 9,
+        "t": 23
+      },
+      "b": {
+        "c": 9,
+        "t": 24
+      },
+      "color": "green",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 9,
+        "t": 22
+      },
+      "b": {
+        "c": 9,
+        "t": 22
+      },
+      "color": "yellow",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 70,
+        "t": 0
+      },
+      "b": {
+        "c": 69,
+        "t": 0
+      },
+      "color": "brown",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 70,
+        "t": 1
+      },
+      "b": {
+        "c": 69,
+        "t": 1
+      },
+      "color": "blue",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 69,
+        "t": 0
+      },
+      "b": {
+        "c": 68,
+        "t": 0
+      },
+      "color": "brown",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 69,
+        "t": 1
+      },
+      "b": {
+        "c": 68,
+        "t": 1
+      },
+      "color": "blue",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 68,
+        "t": 0
+      },
+      "b": {
+        "c": 65,
+        "t": 0
+      },
+      "color": "brown",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 68,
+        "t": 1
+      },
+      "b": {
+        "c": 65,
+        "t": 1
+      },
+      "color": "blue",
+      "kind": "wire",
+      "gauge": "14"
+    },
+    {
+      "a": {
+        "c": 10,
+        "t": 2
+      },
+      "b": {
+        "c": 10,
+        "t": 2
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 53,
+        "t": 1
+      },
+      "b": {
+        "c": 10,
+        "t": 3
+      },
+      "color": "black",
+      "kind": "wire",
+      "gauge": "22"
+    },
+    {
+      "a": {
+        "c": 22,
+        "t": 2
+      },
+      "b": {
+        "c": 22,
+        "t": 2
+      },
+      "color": "red",
+      "kind": "wire",
+      "gauge": "22"
     }
   ],
-  "nid": 65,
+  "nid": 92,
   "lesson": null
 }

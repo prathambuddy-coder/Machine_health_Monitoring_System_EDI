@@ -73,7 +73,7 @@ export function OperatingWindow({
             {online
               ? Object.values(last.sensor_status || {}).filter(Boolean).length
               : 0}{" "}
-            / 3
+            / {Object.keys(last.sensor_status || {}).length || 3}
           </b>
         </div>
         <div>

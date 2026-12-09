@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { HashRouter, NavLink, useLocation } from "react-router-dom";
 import {
@@ -75,6 +75,22 @@ const signals = [
   ["power_w", "Electrical power", "W", Zap],
   ["energy_wh", "Energy consumed", "Wh", BarChart3],
 ] as const;
+type Machine = {
+  id: string;
+  name: string;
+  device_id: string;
+  spec: string;
+  kind: "dc_motor" | "ac_load" | string;
+  connected?: boolean;
+  condition?: string;
+  health?: number | null;
+  performance?: number | null;
+  power_w?: number | null;
+  voltage_v?: number | null;
+  current_ma?: number | null;
+  time?: number | null;
+  active_alerts?: number;
+};
 type Row = { time: number; [key: string]: any };
 type Data = {
   rows: Row[];
@@ -87,6 +103,8 @@ type Data = {
   trained: boolean;
   decision: any;
   von: boolean;
+  machine?: Machine;
+  machines?: Machine[];
 };
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z]+/g, "-");
 const fmt = (v: any, n = 1) => (typeof v === "number" ? v.toFixed(n) : "—");
@@ -208,6 +226,7 @@ function App() {
     index = routes.findIndex(([n]) => slug(n) === path),
     page = index < 0 ? 0 : index;
   const [mode, setMode] = useState(localStorage.mode || "demo"),
+    [machineId, setMachineId] = useState(localStorage.machineId || "M-001"),
     [mins, setMins] = useState(60),
     [fold, setFold] = useState(false),
     [dark, setDark] = useState(localStorage.theme === "dark"),
@@ -218,8 +237,16 @@ function App() {
     [online, setOnline] = useState(false),
     [segment, setSegment] = useState(0);
   const query = useQuery<Data>({
-    queryKey: ["state", mode, mins],
-    queryFn: () => request("/api/state?mode=" + mode + "&minutes=" + mins),
+    queryKey: ["state", mode, machineId, mins],
+    queryFn: () =>
+      request(
+        "/api/state?mode=" +
+          mode +
+          "&machine_id=" +
+          machineId +
+          "&minutes=" +
+          mins,
+      ),
     refetchInterval: 5000,
   });
   useEffect(() => {
@@ -233,7 +260,9 @@ function App() {
         (location.protocol === "https:" ? "wss://" : "ws://") +
           location.host +
           "/ws/live?mode=" +
-          mode,
+          mode +
+          "&machine_id=" +
+          machineId,
       );
       ws.onopen = () => {
         delay = 1000;
@@ -260,20 +289,43 @@ function App() {
       clearTimeout(timer);
       ws.close();
     };
-  }, [mode]);
+  }, [mode, machineId]);
   useEffect(() => {
     freeze(null);
     setMessage("");
     setSegment(0);
-  }, [mode, page, mins]);
+  }, [mode, machineId, page, mins]);
   const d = query.data,
-    r = d?.latest || ({} as Row),
+    machines = d?.machines || [],
+    currentMachine: Machine = d?.machine || {
+      id: machineId,
+      name: "DC Geared Motor",
+      device_id: "ESP32-001",
+      spec: "12 V DC · Motor test bench",
+      kind: "dc_motor",
+    },
+    isAc = currentMachine.kind === "ac_load",
+    activeSignals = isAc
+      ? signals.filter(([k]) => !["temperature_c", "vibration_rms"].includes(k))
+      : signals;
+  useEffect(() => {
+    if (machines.length && !machines.some((m) => m.id === machineId)) {
+      setMachineId("M-001");
+      localStorage.machineId = "M-001";
+    }
+  }, [machines, machineId]);
+  useEffect(() => {
+    if (!activeSignals.some(([k]) => k === field) && field !== "health" && field !== "performance") {
+      setField(activeSignals[0][0]);
+    }
+  }, [isAc, field]);
+  const r = d?.latest || ({} as Row),
     rows = d?.rows || [],
     active = d?.alerts.filter((a) => a.status !== "Resolved") || [],
     fresh = Date.now() / 1000 - r.time < 20,
     connected = !!r.time && fresh && !query.isError;
   const series = [
-    ...signals.map(([k, n, u]) => [k, n, u]),
+    ...activeSignals.map(([k, n, u]) => [k, n, u]),
     ["health", "Machine health", "/100"],
     ["performance", "Energy performance", "/100"],
   ];
@@ -281,7 +333,11 @@ function App() {
   async function act(url: string, method = "POST", payload?: any) {
     setBusy(true);
     try {
-      await request("/api/" + url + "?mode=" + mode, method, payload);
+      await request(
+        "/api/" + url + "?mode=" + mode + "&machine_id=" + machineId,
+        method,
+        payload,
+      );
       await query.refetch();
       setMessage("Updated successfully");
     } catch (e) {
@@ -302,7 +358,14 @@ function App() {
       <a
         className="button"
         href={
-          "/api/reports/export/" + format + "?mode=" + mode + "&minutes=" + mins
+          "/api/reports/export/" +
+          format +
+          "?mode=" +
+          mode +
+          "&machine_id=" +
+          machineId +
+          "&minutes=" +
+          mins
         }
       >
         <Download size={15} />
@@ -353,7 +416,7 @@ function App() {
   function sensorCards() {
     return (
       <div className="signals">
-        {signals.map(([k, n, u, I]) => (
+        {activeSignals.map(([k, n, u, I]) => (
           <article className="sensor" key={k}>
             <div className="sensor-label">
               <I size={16} />
@@ -413,26 +476,27 @@ function App() {
     );
   }
   function status() {
+    const sensorRows = isAc
+      ? [["AC_Meter", "Utility grid AC voltage, current & power", "ac_meter"]]
+      : [
+          ["INA219", "Voltage & current", "ina219"],
+          ["MPU6050", "Vibration & acceleration", "mpu6050"],
+          ["DS18B20", "Surface temperature", "ds18b20"],
+        ];
     return (
       <section className="panel">
         <h2>Sensor status</h2>
-        {[
-          ["INA219", "Voltage & current"],
-          ["MPU6050", "Vibration & acceleration"],
-          ["DS18B20", "Surface temperature"],
-        ].map(([n, a]) => (
+        {sensorRows.map(([n, a, k]) => (
           <div className="sensor-row" key={n}>
             <div className="chipicon">
               <Cpu size={19} />
             </div>
             <div>
-              <b>{n}</b>
+              <b>{n.replaceAll("_", " ")}</b>
               <small>{a}</small>
             </div>
             <span className="tag">
-              {connected && r.sensor_status?.[n.toLowerCase()]
-                ? "Online"
-                : "Offline"}
+              {connected && r.sensor_status?.[k] ? "Online" : "Offline"}
             </span>
           </div>
         ))}
@@ -616,25 +680,46 @@ function App() {
                 }
               </p>
             </div>
-            <label className="period">
-              <Clock3 size={15} />
-              <select
-                aria-label="Time window"
-                value={mins}
-                onChange={(e) => setMins(+e.target.value)}
-              >
-                {[
-                  [15, "Last 15 minutes"],
-                  [60, "Last hour"],
-                  [1440, "Last 24 hours"],
-                  [10080, "Last 7 days"],
-                ].map(([v, n]) => (
-                  <option key={v} value={v}>
-                    {n}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <div className="toolbar">
+              {machines.length > 1 && (
+                <label className="period">
+                  <Box size={15} />
+                  <select
+                    aria-label="Machine"
+                    value={machineId}
+                    onChange={(e) => {
+                      setMachineId(e.target.value);
+                      localStorage.machineId = e.target.value;
+                    }}
+                  >
+                    {machines.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.id} · {m.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label className="period">
+                <Clock3 size={15} />
+                <select
+                  aria-label="Time window"
+                  value={mins}
+                  onChange={(e) => setMins(+e.target.value)}
+                >
+                  {[
+                    [15, "Last 15 minutes"],
+                    [60, "Last hour"],
+                    [1440, "Last 24 hours"],
+                    [10080, "Last 7 days"],
+                  ].map(([v, n]) => (
+                    <option key={v} value={v}>
+                      {n}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
           </div>
           {query.isError && (
             <p role="alert">Backend disconnected. Retrying connection…</p>
@@ -657,23 +742,56 @@ function App() {
             <>
               {page === 0 && (
                 <>
+                  {machines.length > 1 && (
+                    <div className="fleet">
+                      {machines.map((m) => (
+                        <button
+                          key={m.id}
+                          type="button"
+                          className={
+                            "fleet-card" + (m.id === machineId ? " active" : "")
+                          }
+                          onClick={() => {
+                            setMachineId(m.id);
+                            localStorage.machineId = m.id;
+                          }}
+                        >
+                          <div className="fleet-top">
+                            <span>{m.id}</span>
+                            <i className={m.connected ? "on" : ""} />
+                          </div>
+                          <b>{m.name}</b>
+                          <small>
+                            {m.power_w != null
+                              ? fmt(m.power_w, 1) + " W"
+                              : "No data"}{" "}
+                            · {m.condition || "Unavailable"}
+                          </small>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                   <div className="summary">
                     <article className="asset">
                       <div className="asset-top">
                         <span className="asset-id">
-                          <Box size={14} /> M-001
+                          <Box size={14} /> {currentMachine.id}
                         </span>
                         <span className="tag">
                           <i className={connected ? "on" : ""} />
                           {connected ? "Tracking" : "Offline"}
                         </span>
                       </div>
-                      <h2>DC Geared Motor</h2>
-                      <p>12 V DC · Motor test bench</p>
-                      <Motor />
+                      <h2>{currentMachine.name}</h2>
+                      <p>{currentMachine.spec}</p>
+                      {!isAc && <Motor />}
                       <div className="asset-foot">
                         <Radio size={14} />
-                        {mode === "demo" ? "Simulated telemetry" : mode === "zen" ? "Zen Circuit Lab" : "ESP32-001"}
+                        {mode === "demo"
+                          ? "Simulated telemetry"
+                          : mode === "zen"
+                            ? "Zen Circuit Lab · " + currentMachine.device_id
+                            : currentMachine.device_id}
                         <span>{tm(r.time)}</span>
                       </div>
                     </article>
@@ -730,15 +848,17 @@ function App() {
                   {chart()}
                   <div className="split">
                     {status()}
-                    <section className="panel">
-                      <h2>Acceleration axes</h2>
-                      {["x", "y", "z"].map((k) => (
-                        <p key={k}>
-                          Axis {k.toUpperCase()}　
-                          {fmt(r["acceleration_" + k], 2)} m/s²
-                        </p>
-                      ))}
-                    </section>
+                    {!isAc && (
+                      <section className="panel">
+                        <h2>Acceleration axes</h2>
+                        {["x", "y", "z"].map((k) => (
+                          <p key={k}>
+                            Axis {k.toUpperCase()}　
+                            {fmt(r["acceleration_" + k], 2)} m/s²
+                          </p>
+                        ))}
+                      </section>
+                    )}
                   </div>
                 </>
               )}
@@ -842,7 +962,7 @@ function App() {
                         <tr>
                           {[
                             "Time",
-                            ...signals.map((s) => s[1] + " (" + s[2] + ")"),
+                            ...activeSignals.map((s) => s[1] + " (" + s[2] + ")"),
                             "Condition",
                           ].map((s) => (
                             <th key={s}>{s}</th>
@@ -857,7 +977,7 @@ function App() {
                           .map((x) => (
                             <tr key={x.time}>
                               <td>{tm(x.time)}</td>
-                              {signals.map(([k]) => (
+                              {activeSignals.map(([k]) => (
                                 <td key={k}>{fmt(x[k], 2)}</td>
                               ))}
                               <td>{x.condition}</td>
@@ -888,8 +1008,8 @@ function App() {
                 <section className="panel">
                   <h2>Machine condition report</h2>
                   <p>
-                    DC Geared Motor · M-001 · {mode} · {rows.length} readings in
-                    the selected window
+                    {currentMachine.name} · {currentMachine.id} · {mode} ·{" "}
+                    {rows.length} readings in the selected window
                   </p>
                   <p>Latest condition　{r.condition || "Unavailable"}</p>
                   <div className="actions">
@@ -898,7 +1018,7 @@ function App() {
                   </div>
                 </section>
               )}
-              {page === 4 && <Evaluation mode={mode} />}{" "}
+              {page === 4 && <Evaluation mode={mode} machineId={machineId} />}{" "}
               {page === 9 && (
                 <>
                   {mode === "demo" && (
@@ -987,7 +1107,7 @@ function App() {
                     </p>
                     {action("Train model", "ml/train")}
                   </section>
-                  <PolicyForm key={mode} mode={mode} />
+                  <PolicyForm key={mode + "-" + machineId} mode={mode} machineId={machineId} />
                 </>
               )}
             </>

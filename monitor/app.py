@@ -1,4 +1,4 @@
-﻿import asyncio
+import asyncio
 import csv
 import hmac
 import io
@@ -41,7 +41,18 @@ from sqlalchemy import (
     update,
 )
 
-from .analysis import NOMINAL, SCENARIOS, WEIGHTS, Packet, analyze, baseline, simulate
+from .analysis import (
+    AC_WEIGHTS,
+    MACHINE_CATALOG,
+    NOMINAL,
+    SCENARIOS,
+    WEIGHTS,
+    Packet,
+    analyze,
+    baseline,
+    machine_profile,
+    simulate,
+)
 
 ROOT = Path(__file__).resolve().parent
 DATA = Path(os.getenv("MONITOR_DATA", ROOT / "data"))
@@ -72,9 +83,101 @@ config = Table(
     "config", meta, Column("key", String, primary_key=True), Column("value", JSON)
 )
 Mode = Literal["demo", "hardware", "zen"]
+MachineId = str
 models = {}
 revision = 0
 defaults = {"running": True, "scenario": SCENARIOS[0], "speed": 1, "since": 0}
+
+
+def scope_key(mode: str, machine_id: str = "M-001") -> str:
+    return mode if machine_id == "M-001" else f"{mode}:{machine_id}"
+
+
+def model_path(mode: str, machine_id: str = "M-001") -> Path:
+    return (
+        DATA / f"{mode}.joblib"
+        if machine_id == "M-001"
+        else DATA / f"{mode}-{machine_id}.joblib"
+    )
+
+
+def machine_meta(c, mode: str, machine_id: str) -> dict:
+    base = dict(
+        MACHINE_CATALOG.get(
+            machine_id,
+            {
+                "id": machine_id,
+                "name": f"Machine {machine_id}",
+                "device_id": "ZEN-DEVICE",
+                "spec": "Monitored asset",
+                "kind": "ac_load" if machine_id != "M-001" else "dc_motor",
+            },
+        )
+    )
+    saved = read(c, "machine." + scope_key(mode, machine_id), None)
+    if isinstance(saved, dict):
+        base.update(saved)
+    return base
+
+
+def list_machines(c, mode: str) -> list[dict]:
+    ids = ["M-001"]
+    if mode == "zen":
+        ids.extend(["M-002", "M-003", "M-004"])
+    prefix = f"{mode}:"
+    for row in c.execute(
+        select(samples.c.mode).where(samples.c.mode.like(prefix + "%")).distinct()
+    ).scalars():
+        mid = row[len(prefix) :]
+        if mid not in ids:
+            ids.append(mid)
+    for key in c.execute(
+        select(config.c.key).where(config.c.key.like(f"machine.{prefix}%"))
+    ).scalars():
+        mid = key[len(f"machine.{prefix}") :]
+        if mid not in ids:
+            ids.append(mid)
+    out = []
+    now = time.time()
+    for mid in ids:
+        info = machine_meta(c, mode, mid)
+        sk = scope_key(mode, mid)
+        rows = history(c, sk, 1)
+        latest = rows[0] if rows else {}
+        active_count = len(
+            c.execute(
+                select(alerts.c.id).where(
+                    alerts.c.mode == sk, alerts.c.status != "Resolved"
+                )
+            ).all()
+        )
+        out.append(
+            info
+            | {
+                "connected": bool(latest.get("time"))
+                and now - latest.get("time", 0) < 20,
+                "condition": latest.get("condition", "Unavailable"),
+                "health": latest.get("health"),
+                "performance": latest.get("performance"),
+                "power_w": latest.get("power_w"),
+                "voltage_v": latest.get("voltage_v"),
+                "current_ma": latest.get("current_ma"),
+                "time": latest.get("time"),
+                "active_alerts": active_count,
+            }
+        )
+    return out
+
+
+def active_scopes(c) -> list[tuple[str, str]]:
+    pairs = [(m, "M-001") for m in ("demo", "hardware", "zen")]
+    for row in c.execute(
+        select(samples.c.mode).where(samples.c.mode.like("%:%")).distinct()
+    ).scalars():
+        mode, mid = row.split(":", 1)
+        if mode in ("demo", "hardware", "zen") and (mode, mid) not in pairs:
+            pairs.append((mode, mid))
+    return pairs
 
 
 def read(c, key, default):
@@ -104,32 +207,42 @@ def history(c, mode, count=1000, since=0):
 
 def collect(c, p, mode):
     global revision
-    prev = history(c, mode, 1)
+    sk = scope_key(mode, p.machine_id)
+    prev = history(c, sk, 1)
     t = p.timestamp.timestamp() if p.timestamp else time.time()
     if c.execute(
         select(samples.c.id).where(
-            samples.c.mode == mode, samples.c.seq == p.sequence_id
+            samples.c.mode == sk, samples.c.seq == p.sequence_id
         )
     ).first():
         return {"accepted": False, "duplicate": True}
     if prev and t <= prev[0]["time"]:
         raise HTTPException(409, "Packet predates latest reading")
-    base = read(c, mode + ".baseline", {})
+    if getattr(p, "machine_name", None) or getattr(p, "machine_spec", None):
+        meta_doc = machine_meta(c, mode, p.machine_id)
+        if getattr(p, "machine_name", None):
+            meta_doc["name"] = p.machine_name
+        if getattr(p, "machine_spec", None):
+            meta_doc["spec"] = p.machine_spec
+        meta_doc["device_id"] = p.device_id
+        meta_doc["kind"] = "ac_load" if "ac_meter" in p.sensor_status else "dc_motor"
+        write(c, "machine." + sk, meta_doc)
+    base = read(c, sk + ".baseline", {})
     r = analyze(
         p,
         base,
         prev[0] if prev else None,
         t,
-        models.get(mode),
-        read(c, mode + ".policy", {}),
+        models.get(sk),
+        read(c, sk + ".policy", {}),
     )
     r.update(
         received=time.time(),
         raw=p.model_dump(mode="json"),
-        baseline_version=read(c, mode + ".version", 0),
+        baseline_version=read(c, sk + ".version", 0),
         source="Rule-based fallback",
     )
-    c.execute(insert(samples).values(mode=mode, seq=p.sequence_id, time=t, data=r))
+    c.execute(insert(samples).values(mode=sk, seq=p.sequence_id, time=t, data=r))
     faults = r["violations"][:]
     if r["ml"] == "Anomaly":
         faults.append({"signal": "Isolation Forest", "level": "Warning"})
@@ -138,7 +251,7 @@ def collect(c, p, mode):
             faults.append({"signal": key, "level": "Warning"})
     for f in faults:
         active = (
-            (alerts.c.mode == mode)
+            (alerts.c.mode == sk)
             & (alerts.c.signal == f["signal"])
             & (alerts.c.status != "Resolved")
         )
@@ -146,16 +259,19 @@ def collect(c, p, mode):
         if old:
             c.execute(update(alerts).where(active).values(level=f["level"]))
         else:
-            c.execute(insert(alerts).values(mode=mode, time=t, status="Open", **f))
-    cal = read(c, mode + ".cal", {})
-    if cal.get("active") and all(r[k] is not None for k in NOMINAL):
-        cal["rows"].append({k: r[k] for k in NOMINAL})
+            c.execute(insert(alerts).values(mode=sk, time=t, status="Open", **f))
+    cal = read(c, sk + ".cal", {})
+    cal_keys = (
+        tuple(AC_WEIGHTS) if "ac_meter" in r["sensor_status"] else tuple(NOMINAL)
+    )
+    if cal.get("active") and all(r.get(k) is not None for k in cal_keys):
+        cal["rows"].append({k: r[k] for k in cal_keys})
         if len(cal["rows"]) >= cal["target"]:
-            write(c, mode + ".baseline", baseline(cal["rows"]))
-            log = read(c, mode + ".calibrations", [])
+            write(c, sk + ".baseline", baseline(cal["rows"]))
+            log = read(c, sk + ".calibrations", [])
             write(
                 c,
-                mode + ".calibrations",
+                sk + ".calibrations",
                 log
                 + [
                     {
@@ -166,12 +282,12 @@ def collect(c, p, mode):
                     }
                 ],
             )
-            write(c, mode + ".version", r["baseline_version"] + 1)
-            write(c, mode + ".training", cal["rows"])
-            models.pop(mode, None)
-            (DATA / f"{mode}.joblib").unlink(missing_ok=True)
+            write(c, sk + ".version", r["baseline_version"] + 1)
+            write(c, sk + ".training", cal["rows"])
+            models.pop(sk, None)
+            model_path(mode, p.machine_id).unlink(missing_ok=True)
             cal["active"] = False
-        write(c, mode + ".cal", cal)
+        write(c, sk + ".cal", cal)
     revision += 1
     return {"accepted": True, "sequence_id": p.sequence_id}
 
@@ -203,24 +319,30 @@ async def simulator():
                     ),
                     "demo",
                 )
-            for mode in ("hardware", "demo", "zen"):
+            for mode, mid in active_scopes(c):
                 if mode == "demo" and not settings["running"]:
                     continue
-                last = history(c, mode, 1)
+                sk = scope_key(mode, mid)
+                last = history(c, sk, 1)
                 if last and time.time() - last[0]["time"] >= 20:
+                    signal_name = (
+                        "ESP32 communication"
+                        if mid == "M-001"
+                        else f"{mid} communication"
+                    )
                     existing = c.execute(
                         select(alerts.c.id).where(
-                            alerts.c.mode == mode,
-                            alerts.c.signal == "ESP32 communication",
+                            alerts.c.mode == sk,
+                            alerts.c.signal == signal_name,
                             alerts.c.status != "Resolved",
                         )
                     ).first()
                     if not existing:
                         c.execute(
                             insert(alerts).values(
-                                mode=mode,
+                                mode=sk,
                                 time=time.time(),
-                                signal="ESP32 communication",
+                                signal=signal_name,
                                 level="Warning",
                                 status="Open",
                             )
@@ -231,12 +353,15 @@ async def simulator():
 async def evaluate_windows():
     seen = {}
     while True:
-        for mode in ("demo", "hardware", "zen"):
+        with db.connect() as c:
+            scopes = active_scopes(c)
+        for mode, mid in scopes:
+            sk = scope_key(mode, mid)
             with db.connect() as c:
-                rows = history(c, mode, 1)
-            if rows and seen.get(mode) != rows[0]["time"]:
-                seen[mode] = rows[0]["time"]
-                await decide(mode)
+                rows = history(c, sk, 1)
+            if rows and seen.get(sk) != rows[0]["time"]:
+                seen[sk] = rows[0]["time"]
+                await decide(mode, mid)
         await asyncio.sleep(30)
 
 
@@ -249,10 +374,13 @@ async def lifespan(app):
     with db.begin() as c:
         if not history(c, "demo", 1):
             seed(c)
-    for mode in ("demo", "hardware", "zen"):
-        path = DATA / f"{mode}.joblib"
-        if path.exists():
-            models[mode] = joblib.load(path)
+    for path in DATA.glob("*.joblib"):
+        stem = path.stem
+        if "-" in stem:
+            mode, mid = stem.split("-", 1)
+            models[scope_key(mode, mid)] = joblib.load(path)
+        else:
+            models[stem] = joblib.load(path)
     task = asyncio.create_task(simulator())
     ai_task = asyncio.create_task(evaluate_windows())
     yield
@@ -275,7 +403,12 @@ async def ingest(p: Packet, x_api_key: str = Header("")):
 
 
 class ZenPacket(Packet):
-    device_id: Literal["ZEN-ESP32"]
+    device_id: str = Field(pattern=r"^ZEN-.*")
+    voltage_v: float | None = Field(None, ge=0, le=300)
+    current_ma: float | None = Field(None, ge=0, le=20000)
+    power_w: float | None = Field(None, ge=0, le=5000)
+    machine_name: str | None = Field(None, max_length=80)
+    machine_spec: str | None = Field(None, max_length=120)
     simulation_seconds: float = Field(ge=0)
     run_id: str = Field(min_length=1, max_length=64)
     timestamp: None = None
@@ -291,25 +424,30 @@ async def ingest_zen(p: ZenPacket, x_api_key: str = Header("")):
 
 
 @app.get("/api/state")
-async def state(mode: Mode = "demo", minutes: int = Query(default=60, ge=1, le=10080)):
+async def state(
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
+    minutes: int = Query(default=60, ge=1, le=10080),
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        rows = history(c, mode, 3000, time.time() - minutes * 60)
-        last = history(c, mode, 1)
+        rows = history(c, sk, 3000, time.time() - minutes * 60)
+        last = history(c, sk, 1)
         events = (
             c.execute(
                 select(alerts)
-                .where(alerts.c.mode == mode)
+                .where(alerts.c.mode == sk)
                 .order_by(alerts.c.id.desc())
                 .limit(500)
             )
             .mappings()
             .all()
         )
-        cal = read(c, mode + ".cal", {})
+        cal = read(c, sk + ".cal", {})
         return dict(
             rows=rows,
             latest=last[0] if last else {},
-            baseline=read(c, mode + ".baseline", {}),
+            baseline=read(c, sk + ".baseline", {}),
             alerts=[dict(e) for e in events],
             settings=read(c, "demo.settings", defaults),
             scenarios=SCENARIOS,
@@ -318,9 +456,11 @@ async def state(mode: Mode = "demo", minutes: int = Query(default=60, ge=1, le=1
                 "progress": len(cal.get("rows", [])),
                 "target": cal.get("target", 60),
             },
-            trained=mode in models,
-            decision=read(c, mode + ".decision", {}),
+            trained=sk in models,
+            decision=read(c, sk + ".decision", {}),
             von=bool(os.getenv("VON_BASE_URL")),
+            machine=machine_meta(c, mode, machine_id),
+            machines=list_machines(c, mode),
         )
 
 
@@ -354,37 +494,51 @@ async def demo(
 
 
 @app.post("/api/calibration/{action}")
-async def calibrate(action: Literal["start", "cancel"], mode: Mode = "demo"):
+async def calibrate(
+    action: Literal["start", "cancel"],
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
+):
+    sk = scope_key(mode, machine_id)
     with db.begin() as c:
         cal = {"active": action == "start", "target": 60, "rows": []}
-        write(c, mode + ".cal", cal)
+        write(c, sk + ".cal", cal)
         return cal
 
 
 @app.post("/api/ml/train")
-async def train(mode: Mode = "demo"):
+async def train(
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        rows = read(c, mode + ".training", [])
+        rows = read(c, sk + ".training", [])
     if len(rows) < 60:
         raise HTTPException(409, "Complete a healthy calibration first")
+    features = tuple(WEIGHTS) if all(k in rows[0] for k in WEIGHTS) else tuple(AC_WEIGHTS)
     model = IsolationForest(n_estimators=80, contamination=0.03, random_state=42).fit(
-        [[r[k] for k in WEIGHTS] for r in rows]
+        [[r[k] for k in features] for r in rows]
     )
-    joblib.dump(model, DATA / f"{mode}.joblib")
-    models[mode] = model
+    joblib.dump(model, model_path(mode, machine_id))
+    models[sk] = model
     return {"trained": True, "samples": len(rows)}
 
 
 @app.patch("/api/alerts/{identifier}/{action}")
 async def change_alert(
-    identifier: int, action: Literal["acknowledge", "resolve"], mode: Mode = "demo"
+    identifier: int,
+    action: Literal["acknowledge", "resolve"],
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
 ):
+    sk = scope_key(mode, machine_id)
     with db.begin() as c:
         changed = c.execute(
             update(alerts)
             .where(
                 alerts.c.id == identifier,
-                alerts.c.mode == mode,
+                alerts.c.mode == sk,
                 alerts.c.status != "Resolved",
             )
             .values(status="Acknowledged" if action == "acknowledge" else "Resolved")
@@ -395,9 +549,14 @@ async def change_alert(
 
 
 @app.post("/api/ai/decision")
-async def decide(mode: Mode = "demo"):
+async def decide(
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        rows = history(c, mode, 1)
+        rows = history(c, sk, 1)
+        info = machine_meta(c, mode, machine_id)
     if not rows:
         raise HTTPException(409, "Awaiting telemetry")
     r = rows[0]
@@ -408,7 +567,7 @@ async def decide(mode: Mode = "demo"):
         questions = {
             "condition": {
                 "type": "choice",
-                "instructions": "Classify this motor operating window using measured baseline deviations.",
+                "instructions": f"Classify operating window for {info['name']} ({info['id']}) using measured baseline deviations.",
                 "criteria": {
                     "Normal": "Complete readings within healthy limits",
                     "Warning": "Warning threshold or anomalous pattern",
@@ -429,7 +588,11 @@ async def decide(mode: Mode = "demo"):
             started = time.monotonic()
             async with httpx.AsyncClient(timeout=8) as client:
                 evidence = {
-                    k: r[k]
+                    "machine_id": info["id"],
+                    "machine_name": info["name"],
+                    "machine_spec": info["spec"],
+                } | {
+                    k: r.get(k)
                     for k in (
                         *NOMINAL,
                         "health",
@@ -488,16 +651,23 @@ async def decide(mode: Mode = "demo"):
             pass
     with db.begin() as c:
         d["id"] = time.time_ns() // 1000000
-        write(c, mode + ".decision", d)
-        log = read(c, mode + ".decisions", [])
-        write(c, mode + ".decisions", (log + [d])[-1000:])
+        write(c, sk + ".decision", d)
+        log = read(c, sk + ".decisions", [])
+        write(c, sk + ".decisions", (log + [d])[-1000:])
     return d
 
 
 @app.get("/api/reports/export/{fmt}")
-async def export(fmt: Literal["csv", "pdf"], mode: Mode = "demo", minutes: int = 60):
+async def export(
+    fmt: Literal["csv", "pdf"],
+    mode: Mode = "demo",
+    machine_id: str = Query(default="M-001", pattern=r"^M-\d{3}$"),
+    minutes: int = 60,
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        rows = history(c, mode, 100000, time.time() - minutes * 60)
+        rows = history(c, sk, 100000, time.time() - minutes * 60)
+        info = machine_meta(c, mode, machine_id)
     if fmt == "csv":
         buf = io.StringIO()
         writer = csv.DictWriter(
@@ -520,7 +690,7 @@ async def export(fmt: Literal["csv", "pdf"], mode: Mode = "demo", minutes: int =
         page = Canvas(buf)
         lines = [
             "Relay | Machine condition report",
-            "DC Geared Motor | M-001",
+            f"{info['name']} | {info['id']}",
             f"Source: {mode} | Window: {minutes} minutes | Samples: {len(rows)}",
         ]
         if rows:
@@ -538,10 +708,13 @@ async def export(fmt: Literal["csv", "pdf"], mode: Mode = "demo", minutes: int =
             page.drawString(48, 790 - i * 28, line)
         page.save()
         body = buf.getvalue()
+    suffix = "" if machine_id == "M-001" else f"-{machine_id}"
     return Response(
         body,
         media_type="text/csv" if fmt == "csv" else "application/pdf",
-        headers={"Content-Disposition": f"attachment; filename=relay-{mode}.{fmt}"},
+        headers={
+            "Content-Disposition": f"attachment; filename=relay-{mode}{suffix}.{fmt}"
+        },
     )
 
 
@@ -549,17 +722,20 @@ async def export(fmt: Literal["csv", "pdf"], mode: Mode = "demo", minutes: int =
 async def stream(ws: WebSocket):
     await ws.accept()
     mode = ws.query_params.get("mode", "demo")
+    machine_id = ws.query_params.get("machine_id", "M-001")
     if mode not in ("demo", "hardware", "zen"):
         await ws.close(code=1008)
         return
+    sk = scope_key(mode, machine_id)
     try:
         while True:
             with db.connect() as c:
-                rows = history(c, mode, 1)
+                rows = history(c, sk, 1)
                 latest = rows[0] if rows else {}
                 event = {
                     "type": "telemetry",
                     "mode": mode,
+                    "machine_id": machine_id,
                     "revision": revision,
                     "time": time.time(),
                     "reading": {k: latest.get(k) for k in NOMINAL},
@@ -568,7 +744,7 @@ async def stream(ws: WebSocket):
                     "sensor_status": latest.get("sensor_status"),
                     "connected": time.time() - latest.get("time", 0) < 20,
                     "violations": latest.get("violations", []),
-                    "decision": read(c, mode + ".decision", {}),
+                    "decision": read(c, sk + ".decision", {}),
                 }
             await ws.send_json(event)
             await asyncio.sleep(2)

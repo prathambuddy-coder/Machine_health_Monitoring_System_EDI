@@ -97,3 +97,43 @@ class MonitorTest(unittest.TestCase):
             self.assertEqual(
                 len(client.get("/api/state?mode=zen").json()["rows"]), 1
             )
+            ac_pkt = {
+                "machine_id": "M-002",
+                "device_id": "ZEN-AC-65",
+                "machine_name": 'AC Load 1 · LED TV 43"',
+                "machine_spec": "230 V 50 Hz · 100 W · Active",
+                "sequence_id": 200,
+                "simulation_seconds": 1.0,
+                "run_id": "ac-run-1",
+                "voltage_v": 230.0,
+                "current_ma": 475.0,
+                "power_w": 109.25,
+                "sensor_status": {"ac_meter": True},
+            }
+            client.post(
+                "/api/calibration/start?mode=zen&machine_id=M-002"
+            )
+            for n in range(60):
+                ac_pkt["sequence_id"] = 200 + n
+                ac_pkt["simulation_seconds"] = 1.0 + n * 0.5
+                self.assertTrue(
+                    client.post(
+                        "/api/zen/ingest",
+                        json=ac_pkt,
+                        headers={"X-API-Key": zen_token},
+                    ).json()["accepted"]
+                )
+            self.assertTrue(
+                client.post("/api/ml/train?mode=zen&machine_id=M-002").json()[
+                    "trained"
+                ]
+            )
+            ac_pkt["sequence_id"] = 260
+            ac_pkt["simulation_seconds"] = 31.0
+            ac_pkt["power_w"] = 109.25
+            client.post(
+                "/api/zen/ingest", json=ac_pkt, headers={"X-API-Key": zen_token}
+            )
+            st_m2 = client.get("/api/state?mode=zen&machine_id=M-002").json()
+            self.assertEqual(st_m2["latest"]["condition"], "Normal")
+            self.assertEqual(len(st_m2["machines"]), 4)

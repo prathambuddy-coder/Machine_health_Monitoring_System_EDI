@@ -1,50 +1,73 @@
-﻿"""Read-side API over persisted, mode-scoped telemetry."""
+"""Read-side API over persisted, mode- and machine-scoped telemetry."""
 
 import statistics
 import time
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Query
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import select
-from .app import Mode, alerts, db, history, read, models, samples, defaults
-from .analysis import NOMINAL
+from .app import (
+    Mode,
+    alerts,
+    db,
+    defaults,
+    history,
+    list_machines,
+    machine_meta,
+    models,
+    read,
+    samples,
+    scope_key,
+    write,
+)
+from .analysis import AC_WEIGHTS, NOMINAL, WEIGHTS
 
 router = APIRouter(prefix="/api")
-machine = {"id": "M-001", "name": "DC Geared Motor", "device_id": "ESP32-001"}
+MachineQuery = Query(default="M-001", pattern=r"^M-\d{3}$")
 
 
 @router.get("/machines")
-def machines():
-    return [machine]
+def machines(mode: Mode = "demo"):
+    with db.connect() as c:
+        return list_machines(c, mode)
 
 
 @router.get("/machines/{identifier}")
-def asset(identifier: str):
-    if identifier != machine["id"]:
-        raise HTTPException(404, "Unknown machine")
-    return machine
+def asset(identifier: str, mode: Mode = "demo"):
+    with db.connect() as c:
+        items = {m["id"]: m for m in list_machines(c, mode)}
+        if identifier not in items:
+            raise HTTPException(404, "Unknown machine")
+        return items[identifier]
 
 
 @router.get("/sensors/history")
-def readings(mode: Mode = "demo", minutes: int = 60):
+def readings(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return history(c, mode, 10000, time.time() - minutes * 60)
+        return history(c, sk, 10000, time.time() - minutes * 60)
 
 
 @router.get("/sensors/latest")
-def latest(mode: Mode = "demo"):
+def latest(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        rows = history(c, mode, 1)
+        rows = history(c, sk, 1)
         return rows[-1] if rows else {}
 
 
 @router.get("/machines/{identifier}/status")
 def machine_status(identifier: str, mode: Mode = "demo"):
-    asset(identifier)
-    return status(mode)
+    asset(identifier, mode)
+    return status(mode, identifier)
 
 
 @router.get("/sensors/status")
-def status(mode: Mode = "demo"):
-    r = latest(mode)
+def status(mode: Mode = "demo", machine_id: str = MachineQuery):
+    r = latest(mode, machine_id)
     return {
         "connected": time.time() - r.get("time", 0) < 20,
         "last_received": r.get("received"),
@@ -53,11 +76,15 @@ def status(mode: Mode = "demo"):
 
 
 @router.get("/sensors/statistics")
-def stats(mode: Mode = "demo", minutes: int = 60):
-    rows = readings(mode, minutes)
+def stats(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
+    rows = readings(mode, machine_id, minutes)
     result = {}
     for k in NOMINAL:
-        vals = [r[k] for r in rows if r[k] is not None]
+        vals = [r[k] for r in rows if r.get(k) is not None]
         if vals:
             result[k] = {
                 "min": min(vals),
@@ -69,8 +96,8 @@ def stats(mode: Mode = "demo", minutes: int = 60):
 
 @router.get("/health/latest")
 @router.get("/health/breakdown")
-def health(mode: Mode = "demo"):
-    r = latest(mode)
+def health(mode: Mode = "demo", machine_id: str = MachineQuery):
+    r = latest(mode, machine_id)
     return {
         k: r.get(k)
         for k in ("time", "health", "components", "condition", "baseline_version")
@@ -78,16 +105,20 @@ def health(mode: Mode = "demo"):
 
 
 @router.get("/health/history")
-def health_history(mode: Mode = "demo", minutes: int = 60):
+def health_history(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
     return [
         {k: r[k] for k in ("time", "health", "condition")}
-        for r in readings(mode, minutes)
+        for r in readings(mode, machine_id, minutes)
     ]
 
 
 @router.get("/energy/latest")
-def energy(mode: Mode = "demo"):
-    r = latest(mode)
+def energy(mode: Mode = "demo", machine_id: str = MachineQuery):
+    r = latest(mode, machine_id)
     return {
         k: r.get(k)
         for k in ("time", "power_w", "energy_wh", "performance", "power_source")
@@ -95,20 +126,29 @@ def energy(mode: Mode = "demo"):
 
 
 @router.get("/energy/history")
-def energy_history(mode: Mode = "demo", minutes: int = 60):
+def energy_history(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
     return [
         {k: r[k] for k in ("time", "power_w", "energy_wh", "performance")}
-        for r in readings(mode, minutes)
+        for r in readings(mode, machine_id, minutes)
     ]
 
 
 @router.get("/reports/summary")
 @router.get("/energy/summary")
 @router.get("/energy/analytics")
-def summary(mode: Mode = "demo", minutes: int = 60):
-    rows = readings(mode, minutes)
+def summary(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
+    rows = readings(mode, machine_id, minutes)
     return {
         "mode": mode,
+        "machine_id": machine_id,
         "minutes": minutes,
         "count": len(rows),
         "energy_wh": rows[-1]["energy_wh"] - rows[0]["energy_wh"] if rows else None,
@@ -117,30 +157,41 @@ def summary(mode: Mode = "demo", minutes: int = 60):
 
 
 @router.get("/anomalies")
-def anomalies(mode: Mode = "demo", minutes: int = 60):
+def anomalies(
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+    minutes: int = 60,
+):
     return [
-        r for r in readings(mode, minutes) if r["violations"] or r["ml"] == "Anomaly"
+        r
+        for r in readings(mode, machine_id, minutes)
+        if r["violations"] or r["ml"] == "Anomaly"
     ]
 
 
 @router.get("/anomalies/latest")
-def last_anomaly(mode: Mode = "demo"):
-    rows = anomalies(mode)
+def last_anomaly(mode: Mode = "demo", machine_id: str = MachineQuery):
+    rows = anomalies(mode, machine_id)
     return rows[-1] if rows else None
 
 
 @router.get("/anomalies/statistics")
-def anomaly_counts(mode: Mode = "demo"):
-    rows = anomalies(mode)
+def anomaly_counts(mode: Mode = "demo", machine_id: str = MachineQuery):
+    rows = anomalies(mode, machine_id)
     return {k: sum(r["condition"] == k for r in rows) for k in ("Warning", "Critical")}
 
 
 @router.get("/anomalies/{identifier}")
-def anomaly(identifier: int, mode: Mode = "demo"):
+def anomaly(
+    identifier: int,
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
         r = c.execute(
             select(samples.c.data).where(
-                samples.c.mode == mode, samples.c.seq == identifier
+                samples.c.mode == sk, samples.c.seq == identifier
             )
         ).scalar()
         if not r or not (r["violations"] or r["ml"] == "Anomaly"):
@@ -149,31 +200,34 @@ def anomaly(identifier: int, mode: Mode = "demo"):
 
 
 @router.get("/alerts")
-def notifications(mode: Mode = "demo"):
+def notifications(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
         return [
             dict(r)
             for r in c.execute(
-                select(alerts).where(alerts.c.mode == mode).order_by(alerts.c.id.desc())
+                select(alerts).where(alerts.c.mode == sk).order_by(alerts.c.id.desc())
             ).mappings()
         ]
 
 
 @router.get("/alerts/active")
-def active(mode: Mode = "demo"):
-    return [r for r in notifications(mode) if r["status"] != "Resolved"]
+def active(mode: Mode = "demo", machine_id: str = MachineQuery):
+    return [r for r in notifications(mode, machine_id) if r["status"] != "Resolved"]
 
 
 @router.get("/calibration/baseline")
-def reference(mode: Mode = "demo"):
+def reference(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return read(c, mode + ".baseline", {})
+        return read(c, sk + ".baseline", {})
 
 
 @router.get("/calibration/status")
-def calibration(mode: Mode = "demo"):
+def calibration(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        s = read(c, mode + ".cal", {})
+        s = read(c, sk + ".cal", {})
         return {
             "active": s.get("active", False),
             "count": len(s.get("rows", [])),
@@ -182,31 +236,35 @@ def calibration(mode: Mode = "demo"):
 
 
 @router.get("/ml/status")
-def ml(mode: Mode = "demo"):
-    return {"trained": mode in models, "algorithm": "Isolation Forest"}
+def ml(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
+    return {"trained": sk in models, "algorithm": "Isolation Forest"}
 
 
 @router.get("/ml/models")
-def model_list(mode: Mode = "demo"):
-    return [ml(mode)] if mode in models else []
+def model_list(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
+    return [ml(mode, machine_id)] if sk in models else []
 
 
 @router.get("/calibration/history")
-def calibration_history(mode: Mode = "demo"):
+def calibration_history(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return read(c, mode + ".calibrations", [])
+        return read(c, sk + ".calibrations", [])
 
 
 @router.get("/ml/evaluation")
-def evaluation(mode: Mode = "demo"):
-    if mode not in models:
+def evaluation(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
+    if sk not in models:
         return {"available": False, "reason": "Train a model first"}
-    if mode != "demo":
+    if mode != "demo" or machine_id != "M-001":
         return {
             "available": False,
             "reason": "Labeled validation windows from this source required",
         }
-    from .analysis import WEIGHTS, analyze, simulate, SCENARIOS
+    from .analysis import SCENARIOS, analyze, simulate
     from sklearn.metrics import confusion_matrix, precision_recall_fscore_support
 
     evidence = []
@@ -217,7 +275,7 @@ def evaluation(mode: Mode = "demo"):
             reading = analyze(packet, {}, None, time.time())
             evidence.append([reading[k] for k in WEIGHTS])
             labels.append(int(scenario != SCENARIOS[0]))
-    predicted = (models[mode].predict(evidence) == -1).astype(int)
+    predicted = (models[sk].predict(evidence) == -1).astype(int)
     precision, recall, f1, _ = precision_recall_fscore_support(
         labels, predicted, average="binary", zero_division=0
     )
@@ -233,28 +291,34 @@ def evaluation(mode: Mode = "demo"):
 
 
 @router.get("/ai/latest-decision")
-def decision(mode: Mode = "demo"):
+def decision(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return read(c, mode + ".decision", {})
+        return read(c, sk + ".decision", {})
 
 
 @router.get("/ai/decisions")
-def decisions(mode: Mode = "demo"):
+def decisions(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return read(c, mode + ".decisions", [])
+        return read(c, sk + ".decisions", [])
 
 
 @router.get("/ai/decisions/{identifier}")
-def decision_detail(identifier: int, mode: Mode = "demo"):
-    for item in decisions(mode):
+def decision_detail(
+    identifier: int,
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+):
+    for item in decisions(mode, machine_id):
         if item["id"] == identifier:
             return item
     raise HTTPException(404, "Unknown decision")
 
 
 @router.get("/ai/performance")
-def performance(mode: Mode = "demo"):
-    rows = decisions(mode)
+def performance(mode: Mode = "demo", machine_id: str = MachineQuery):
+    rows = decisions(mode, machine_id)
     return {
         "evaluations": len(rows),
         "von": sum(r["source"] == "Von System One" for r in rows),
@@ -278,9 +342,9 @@ def settings():
         return read(c, "demo.settings", defaults)
 
 
-from pydantic import BaseModel, Field, model_validator
-from .app import write
-from .analysis import WEIGHTS
+def default_weights_for(c, mode: str, machine_id: str) -> dict[str, float]:
+    info = machine_meta(c, mode, machine_id)
+    return dict(AC_WEIGHTS if info.get("kind") == "ac_load" else WEIGHTS)
 
 
 class Policy(BaseModel):
@@ -292,25 +356,36 @@ class Policy(BaseModel):
     def valid(self):
         if self.critical <= self.warning:
             raise ValueError("Critical must exceed warning")
+        valid_sets = (set(WEIGHTS), set(AC_WEIGHTS))
         if (
-            set(self.weights) != set(WEIGHTS)
+            set(self.weights) not in valid_sets
             or any(not 0 <= v <= 1 for v in self.weights.values())
             or abs(sum(self.weights.values()) - 1) > 0.00001
         ):
-            raise ValueError("Supply four nonnegative weights totaling one")
+            raise ValueError("Supply valid nonnegative weights totaling one")
         return self
 
 
 @router.get("/settings")
-def get_policy(mode: Mode = "demo"):
+def get_policy(mode: Mode = "demo", machine_id: str = MachineQuery):
+    sk = scope_key(mode, machine_id)
     with db.connect() as c:
-        return read(c, mode + ".policy", Policy().model_dump())
+        default_w = default_weights_for(c, mode, machine_id)
+        return read(c, sk + ".policy", Policy(weights=default_w).model_dump())
 
 
 @router.patch("/settings")
-def save_policy(policy: Policy, mode: Mode = "demo"):
+def save_policy(
+    policy: Policy,
+    mode: Mode = "demo",
+    machine_id: str = MachineQuery,
+):
+    sk = scope_key(mode, machine_id)
     with db.begin() as c:
-        write(c, mode + ".policy", policy.model_dump())
+        expected = set(default_weights_for(c, mode, machine_id))
+        if set(policy.weights) != expected:
+            raise HTTPException(422, "Weights must match machine signals")
+        write(c, sk + ".policy", policy.model_dump())
     return policy
 
 
@@ -320,4 +395,3 @@ def system():
     with db.connect() as c:
         c.execute(select(1))
     return {"status": "online", "database": "connected"}
-
