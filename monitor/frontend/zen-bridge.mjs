@@ -38,6 +38,33 @@ const url = "https://zencircuitlab.com/#c=" + deflateRawSync(JSON.stringify(circ
 const key = (await readFile(process.env.RELAY_ZEN_KEY_FILE || new URL("data/zen-bridge.key", root), "utf8")).trim();
 const relay = process.env.RELAY_URL || "http://127.0.0.1:8765";
 
+const managedProps = {22: ["T"], 17: ["vib", "sea"], 53: ["V", "on"],
+  70: ["V", "f", "on"], 65: ["kind", "on"], 68: ["kind", "on"], 69: ["kind", "on"]};
+const nominal = Object.fromEntries(Object.entries(managedProps).map(([id, keys]) => {
+  const { props } = circuit.comps.find(c => c.id === Number(id));
+  return [id, Object.fromEntries(keys.map(key => [key, props[key]]))];
+}));
+
+async function syncFault(page, revision) {
+  const response = await fetch(relay + "/api/zen/fault", {
+    headers: { "X-API-Key": key }, signal: AbortSignal.timeout(2000),
+  });
+  if (!response.ok) throw Error("Fault configuration HTTP " + response.status);
+  const state = await response.json();
+  if (state.revision === revision) return revision;
+  await page.evaluate(({ nominal, changes }) => {
+    const edits = Object.entries(nominal).map(([id, defaults]) => {
+      const component = compById(Number(id));
+      if (!component?.props) throw Error("Missing Zen component " + id);
+      return [component.props, { ...defaults, ...changes[id] }];
+    });
+    for (const [props, desired] of edits) Object.assign(props, desired);
+  }, { nominal, changes: state.changes });
+  console.log(state.preset === "Nominal" ? "Zen fault cleared. Nominal circuit restored."
+    : "Applied Zen fault: " + state.preset + (state.target ? " · " + state.target : ""));
+  return state.revision;
+}
+
 async function postPacket(packet, page) {
   while (!page.isClosed()) {
     try {
@@ -82,8 +109,19 @@ try {
     reportedAc = false,
     empty = 0;
   let priorLine = "";
+  let faultRevision, nextFaultPoll = 0, faultError = "";
   console.log(`Connected to the Zen workbench. Tracking M-001 + ${AC_MACHINES.length} AC machines.`);
   while (!page.isClosed()) {
+    if (Date.now() >= nextFaultPoll) {
+      try {
+        faultRevision = await syncFault(page, faultRevision);
+        faultError = "";
+      } catch (err) {
+        if (err.message !== faultError) console.warn("Zen fault sync:", err.message);
+        faultError = err.message;
+      }
+      nextFaultPoll = Date.now() + (faultError ? 3000 : 1000);
+    }
     const snap = await page.evaluate((acDefs) => {
       const lines = typeof compById === "function" ? compById(9)?.st?.rt?.lines : null;
       const log = Array.isArray(lines) && lines.length ? lines.join("\n") : document.getElementById("monLog")?.innerText || "";

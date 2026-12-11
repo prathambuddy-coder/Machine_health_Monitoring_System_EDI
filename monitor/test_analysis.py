@@ -1,5 +1,6 @@
 import time
 import unittest
+from unittest.mock import Mock
 from pydantic import ValidationError
 from .analysis import NOMINAL, SCENARIOS, analyze, simulate
 
@@ -39,6 +40,25 @@ class AnalysisTest(unittest.TestCase):
         r = analyze(self.sample("Normal operation"), {}, None, self.now)
         self.assertIsNone(r["health"])
         self.assertIsNone(r["performance"])
+
+    def test_model_outlier_confirmation(self):
+        packet = self.sample("Normal operation")
+        model = Mock()
+        model.predict.side_effect = [[n] for n in (-1, 1, -1, -1, -1, 1, -1)]
+        previous = None
+        for i, expected in enumerate(["Normal", "Normal", "Normal", "Normal", "Warning", "Normal", "Critical"]):
+            if expected == "Critical":
+                packet.temperature_c = 70
+            previous = analyze(packet, self.base, previous, self.now + i, model,
+                               ml_confirmation_samples=3)
+            self.assertEqual(previous["condition"], expected)
+            self.assertEqual(previous["ml"] == "Anomaly", expected == "Warning")
+
+        model.predict.side_effect = None
+        model.predict.return_value = [-1]
+        after_gap = analyze(packet, self.base, previous, self.now + 90, model,
+                            ml_confirmation_samples=3)
+        self.assertEqual(after_gap["ml_outlier_streak"], 1)
 
     def test_invalid_data(self):
         p = self.sample("Normal operation")

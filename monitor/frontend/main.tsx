@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { HashRouter, NavLink, useLocation } from "react-router-dom";
+import { HashRouter, NavLink, useLocation, useNavigate } from "react-router-dom";
 import {
   QueryClient,
   QueryClientProvider,
@@ -50,6 +50,7 @@ import {
   Tooltip,
 } from "recharts";
 import Motor from "./Motor";
+import FaultInjection from "./FaultInjection";
 import { Button } from "./Button";
 import { PolicyForm, Evaluation } from "./Policy";
 import { WindowStats, OperatingWindow } from "./Details";
@@ -66,6 +67,7 @@ const routes = [
   ["Alerts", Bell],
   ["Reports", FileText],
   ["Settings & calibration", SlidersHorizontal],
+  ["Fault injection", SquareActivity],
 ] as const;
 const signals = [
   ["temperature_c", "Surface temperature", "°C", Thermometer],
@@ -75,7 +77,7 @@ const signals = [
   ["power_w", "Electrical power", "W", Zap],
   ["energy_wh", "Energy consumed", "Wh", BarChart3],
 ] as const;
-type Machine = {
+export type Machine = {
   id: string;
   name: string;
   device_id: string;
@@ -88,6 +90,9 @@ type Machine = {
   power_w?: number | null;
   voltage_v?: number | null;
   current_ma?: number | null;
+  temperature_c?: number | null;
+  vibration_rms?: number | null;
+  calibrated?: boolean;
   time?: number | null;
   active_alerts?: number;
 };
@@ -222,9 +227,8 @@ function Trend({
   );
 }
 function App() {
-  const path = useLocation().pathname.slice(1),
-    index = routes.findIndex(([n]) => slug(n) === path),
-    page = index < 0 ? 0 : index;
+  const path = useLocation().pathname.slice(1);
+  const navigate = useNavigate();
   const [mode, setMode] = useState(localStorage.mode || "demo"),
     [machineId, setMachineId] = useState(localStorage.machineId || "M-001"),
     [mins, setMins] = useState(60),
@@ -236,6 +240,11 @@ function App() {
     [busy, setBusy] = useState(false),
     [online, setOnline] = useState(false),
     [segment, setSegment] = useState(0);
+  const visibleRoutes = routes.filter(([name]) => name !== "Fault injection" || mode === "zen");
+  const page = Math.max(0, visibleRoutes.findIndex(([name]) => slug(name) === path));
+  useEffect(() => {
+    if (mode !== "zen" && path === "fault-injection") navigate("/overview", { replace: true });
+  }, [path, mode, navigate]);
   const query = useQuery<Data>({
     queryKey: ["state", mode, machineId, mins],
     queryFn: () =>
@@ -272,7 +281,7 @@ function App() {
         const rev = JSON.parse(e.data).revision;
         if (rev !== last) {
           last = rev;
-          client.invalidateQueries({ queryKey: ["state"] });
+          client.invalidateQueries({ queryKey: ["state"] }, { cancelRefetch: false });
         }
       };
       ws.onclose = () => {
@@ -591,7 +600,7 @@ function App() {
         </div>
         <div className="navgroup">WORKSPACE</div>
         <nav>
-          {routes.map(([name, I], i) => (
+          {visibleRoutes.map(([name, I], i) => (
             <React.Fragment key={name}>
               {i === 6 && <div className="navgroup">OPERATIONS</div>}
               <NavLink
@@ -676,6 +685,7 @@ function App() {
                     "Review and manage machine notifications.",
                     "Export telemetry and machine condition summaries.",
                     "Manage the simulator, healthy baseline and anomaly model.",
+                    "Change the running circuit and observe the measured response.",
                   ][page]
                 }
               </p>
@@ -950,6 +960,11 @@ function App() {
                 />
               )}{" "}
               {page === 5 && decision()}
+              {page === 10 && mode === "zen" && <FaultInjection machines={machines} onCalibrate={id => {
+                setMachineId(id);
+                localStorage.machineId = id;
+                navigate("/settings-calibration");
+              }} />}
               {page === 6 && (
                 <section className="panel">
                   <div className="section-head">
@@ -1080,16 +1095,17 @@ function App() {
                   <section className="panel">
                     <h2>Healthy calibration</h2>
                     <p>
-                      Collect 60 complete samples during known healthy
-                      operation. Current baseline version{" "}
-                      {r.baseline_version || "unavailable"}.
+                      Collect {d.calibration.target} complete samples during known healthy
+                      operation. {d.calibration.version
+                        ? `Current baseline version ${d.calibration.version}.`
+                        : "The first baseline is saved when calibration finishes."}
                     </p>
                     <p>
                       {d.calibration.active
                         ? "Collecting " +
                           d.calibration.progress +
-                          " / 60 samples"
-                        : "Idle"}
+                          " / " + d.calibration.target + " samples"
+                        : d.calibration.version ? "Calibration complete" : "Idle"}
                     </p>
                     {action(
                       d.calibration.active

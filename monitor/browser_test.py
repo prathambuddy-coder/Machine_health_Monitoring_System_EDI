@@ -27,6 +27,7 @@ with tempfile.TemporaryDirectory() as directory, socket.socket() as sock:
             time.sleep(.1)
         if not server.started: raise RuntimeError("Test server did not become ready")
         env = dict(os.environ, RELAY_TEST_URL=url, RELAY_TEST_KEY=os.environ["DEVICE_API_KEY"])
+        subprocess.run(["node","check.mjs"],cwd=root/"frontend",env=env,check=True)
         subprocess.run(["node","workflow.mjs"],cwd=root/"frontend",env=env,check=True)
     finally:
         server.should_exit=True

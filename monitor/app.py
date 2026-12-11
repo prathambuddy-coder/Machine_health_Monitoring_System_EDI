@@ -41,6 +41,7 @@ from sqlalchemy import (
     update,
 )
 
+from .zen_fault import FaultRequest, nominal_fault
 from .analysis import (
     AC_WEIGHTS,
     MACHINE_CATALOG,
@@ -151,6 +152,10 @@ def list_machines(c, mode: str) -> list[dict]:
                 )
             ).all()
         )
+        if mode == "zen":
+            info.update(calibrated=bool(read(c, sk + ".baseline", {})),
+                        temperature_c=latest.get("temperature_c"),
+                        vibration_rms=latest.get("vibration_rms"))
         out.append(
             info
             | {
@@ -235,6 +240,7 @@ def collect(c, p, mode):
         t,
         models.get(sk),
         read(c, sk + ".policy", {}),
+        ml_confirmation_samples=3 if mode == "zen" else 1,
     )
     r.update(
         received=time.time(),
@@ -304,6 +310,8 @@ def seed(c):
 
 
 async def simulator():
+    if os.getenv("MONITOR_SKIP_DEMO_SEED") == "1":
+        await asyncio.sleep(5)
     while True:
         with db.begin() as c:
             settings = read(c, "demo.settings", defaults)
@@ -372,7 +380,8 @@ async def lifespan(app):
         token_path.write_text(secrets.token_urlsafe(32), encoding="ascii")
     meta.create_all(db)
     with db.begin() as c:
-        if not history(c, "demo", 1):
+        write(c, "zen.fault", nominal_fault())
+        if os.getenv("MONITOR_SKIP_DEMO_SEED") != "1" and not history(c, "demo", 1):
             seed(c)
     for path in DATA.glob("*.joblib"):
         stem = path.stem
@@ -423,6 +432,28 @@ async def ingest_zen(p: ZenPacket, x_api_key: str = Header("")):
         return collect(c, p, "zen")
 
 
+@app.get("/api/zen/fault")
+def zen_fault():
+    with db.connect() as c:
+        return read(c, "zen.fault", None)
+
+
+def save_fault(state):
+    with db.begin() as c:
+        write(c, "zen.fault", state)
+    return state
+
+
+@app.post("/api/zen/fault")
+def set_zen_fault(request: FaultRequest):
+    return save_fault(request.configuration())
+
+
+@app.post("/api/zen/fault/clear")
+def clear_zen_fault():
+    return save_fault(nominal_fault())
+
+
 @app.get("/api/state")
 async def state(
     mode: Mode = "demo",
@@ -452,6 +483,7 @@ async def state(
             settings=read(c, "demo.settings", defaults),
             scenarios=SCENARIOS,
             calibration={
+                "version": read(c, sk + ".version", 0),
                 "active": cal.get("active", False),
                 "progress": len(cal.get("rows", [])),
                 "target": cal.get("target", 60),

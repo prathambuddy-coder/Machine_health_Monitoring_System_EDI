@@ -12,6 +12,40 @@ from .analysis import simulate
 
 
 class MonitorTest(unittest.TestCase):
+    def test_zen_fault_configuration(self):
+        url = "/api/zen/fault"
+        with TestClient(app) as client:
+            initial = client.get(url).json()
+            self.assertEqual(initial["changes"], {})
+            for preset, component, props in (
+                ("Overheating", "22", {"T": 55}), ("Excess vibration", "17", {"vib": 0.15}),
+                ("Supply sag", "53", {"V": 8}), ("Supply surge", "53", {"V": 16}),
+                ("Supply cut", "53", {"on": False}), ("Grid blackout", "70", {"on": False}),
+                ("Grid undervoltage", "70", {"V": 180}), ("Grid overvoltage", "70", {"V": 265}),
+            ):
+                result = client.post(url, json={"preset": preset}).json()
+                self.assertEqual(result["changes"], {component: props})
+            combined = client.post(url, json={"preset": "Combined DC fault"}).json()
+            self.assertEqual(set(combined["changes"]), {"17", "22", "53"})
+            for target, component in zip(["M-002", "M-003", "M-004"], ["65", "68", "69"]):
+                for preset, props in [("Load overload", {"kind": "rice"}), ("Load drop", {"on": False})]:
+                    result = client.post(url, json=dict(preset=preset, target=target)).json()
+                    self.assertEqual(result["changes"], {component: props})
+            cmd = dict(preset="Custom", target="M-003", custom=dict(on=False, kind="kettle", grid_v=200))
+            active = client.post(url, json=cmd).json()
+            self.assertEqual(active["changes"], {"68": {"on": False, "kind": "kettle"}, "70": {"V": 200}})
+            self.assertNotEqual(initial["revision"], active["revision"])
+            for invalid in [dict(preset="Unknown"), dict(preset="Load drop"), dict(preset="Custom"),
+                            dict(preset="Custom", custom={"grid_v": 400}), dict(cmd, target="M-001")]:
+                self.assertEqual(client.post(url, json=invalid).status_code, 422)
+            self.assertEqual(client.get(url).json(), active)
+            clear = client.post(url + "/clear").json()
+            self.assertEqual(clear["changes"], {})
+            self.assertNotEqual(clear["revision"], active["revision"])
+            client.post(url, json=cmd)
+        with TestClient(app) as client:
+            self.assertEqual(client.get(url).json()["preset"], "Nominal")
+
     def test_monitoring_workflow(self):
         with TestClient(app) as client:
             state = client.get("/api/state").json()

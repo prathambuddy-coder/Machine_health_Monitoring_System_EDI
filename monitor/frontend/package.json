@@ -11,6 +11,7 @@
     "@tanstack/react-query": "^5",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
+    "gsap": "^3.15.1",
     "lucide-react": "^0.468",
     "react": "^19",
     "react-dom": "^19",

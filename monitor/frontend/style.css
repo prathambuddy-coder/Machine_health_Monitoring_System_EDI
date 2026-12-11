@@ -894,3 +894,9 @@ hr {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.fault-panel { display: grid; gap: 14px; }
+.fault-panel .panel, .fault-panel .fleet, .fault-panel .actions { margin-bottom: 0; }
+.fault-panel .section-head { flex-wrap: wrap; gap: 10px; }
+.fault-panel .fleet-card button { white-space: normal; margin-top: auto; }
+.fault-condition { background: var(--sub); border-radius: 4px; padding: 2px 6px; font-size: 12px; }
+.fault-panel .settings input { display: block; width: 9em; margin-top: 4px; }

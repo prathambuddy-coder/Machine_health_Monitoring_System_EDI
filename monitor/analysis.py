@@ -172,7 +172,7 @@ def baseline(rows):
     }
 
 
-def analyze(packet, base, previous, t, model=None, policy=None):
+def analyze(packet, base, previous, t, model=None, policy=None, *, ml_confirmation_samples=1):
     policy = policy or {}
     r = packet.model_dump(exclude={"timestamp"})
     default_weights, floors, ml_features = machine_profile(r["sensor_status"])
@@ -225,7 +225,13 @@ def analyze(packet, base, previous, t, model=None, policy=None):
         )
     if model is not None and all(r.get(k) is not None for k in ml_features):
         unusual = model.predict([[r[k] for k in ml_features]])[0] == -1
-        r["ml"] = "Anomaly" if unusual else "Typical"
+        r["ml"] = "Typical"
+        if unusual:
+            streak = 1
+            if previous and 0 < gap <= 20 and t - previous["time"] <= 20:
+                streak += previous.get("ml_outlier_streak", 0)
+            r["ml_outlier_streak"] = min(streak, ml_confirmation_samples)
+            r["ml"] = "Anomaly" if streak >= ml_confirmation_samples else "Unconfirmed"
     levels = [v["level"] for v in r["violations"]]
     h = r["health"]
     r["condition"] = (
